@@ -1,0 +1,20 @@
+services:
+  - type: web
+    name: cloak-sito
+    runtime: python
+    plan: starter
+    region: frankfurt
+    buildCommand: python -m compileall -q .
+    startCommand: python -u server.py
+    healthCheckPath: /health
+    disk:
+      name: cloak-data
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: HOST
+        value: 0.0.0.0
+      - key: DB_PATH
+        value: /var/data/shop.db
+      - key: ADMIN_TOKEN
+        generateValue: true
