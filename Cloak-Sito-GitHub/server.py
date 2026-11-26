@@ -98,12 +98,9 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         path = urllib.parse.urlsplit(self.path).path
-        if path == "/acquista.html":
-            query = urllib.parse.urlsplit(self.path).query
-            paid = urllib.parse.parse_qs(query)
-            target = "/receipt.html?" + query if paid.get("paid") == ["1"] and paid.get("session_id") else "/#contact"
+        if path in ("/acquista.html", "/receipt.html"):
             self.send_response(303)
-            self.send_header("Location", target)
+            self.send_header("Location", "/#contact")
             self.end_headers()
             return
         if path == "/admin/enquiries":
@@ -126,7 +123,7 @@ class Handler(BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(body)
             return
-        if path in ("/", "/index.html", "/technology.html", "/receipt.html", "/supporto.html", "/site.js", "/assistant.js"):
+        if path in ("/", "/index.html", "/technology.html", "/supporto.html", "/site.js", "/assistant.js"):
             body = Path(HERE, path.strip("/") or "index.html").read_bytes()
             self.send_response(200)
             self.send_header("Content-Type", "text/javascript; charset=utf-8" if path.endswith(".js") else "text/html; charset=utf-8")
@@ -163,12 +160,6 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(200, result)
         if self.path == "/enquiries":
             return self._enquiry()
-        if self.path == "/checkout":
-            if not self._is_admin():
-                return self._json(403, {"ok": False})
-            return self._checkout()
-        if self.path == "/webhook":
-            return self._webhook()
         if self.path == "/chat":
             return self._chat_send()
         if self.path == "/admin/reply":
@@ -201,30 +192,6 @@ class Handler(BaseHTTPRequestHandler):
         except sqlite3.Error:
             return self._json(503, {"ok": False})
         return self._json(201, {"ok": True})
-
-    def _checkout(self):
-        data = self._body_json()
-        try:
-            with closing(db()) as conn, conn:
-                url = billing.checkout(conn, data.get("email"), data.get("seats"), data.get("remote_install"))
-            return self._json(200, {"ok": True, "url": url})
-        except ValueError as error:
-            return self._json(400, {"ok": False, "reason": str(error)})
-        except (OSError, RuntimeError, sqlite3.Error):
-            return self._json(503, {"ok": False, "reason": "Checkout is temporarily unavailable."})
-
-    def _webhook(self):
-        payload = self._body_raw()
-        if not billing.signed(payload, self.headers.get("Stripe-Signature", "")):
-            return self._json(400, {"ok": False})
-        try:
-            with closing(db()) as conn, conn:
-                billing.sync(conn, json.loads(payload))
-        except (OSError, sqlite3.Error):
-            return self._json(503, {"ok": False})
-        except (ValueError, KeyError, TypeError):
-            return self._json(400, {"ok": False})
-        return self._json(200, {"ok": True})
 
     def _order(self, session_id: str):
         conn = db()
